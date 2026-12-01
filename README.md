@@ -52,12 +52,54 @@ shard prefix from `GET /config/shards`. After acceptance, `get_inclusion_proof.v
 called a second later and then every second until the proof is there (or 60 s pass); the
 proof is decoded only to see that it exists, then dropped.
 
+## Run unattended (Docker)
+
+The same load can run without a browser, for days, as two services (one per network)
+that log what they do:
+
+```sh
+cp .env.example .env      # fill in TESTNET_API_KEY and/or MAINNET_API_KEY
+docker compose up -d --build
+docker compose logs -f    # or read ./logs
+```
+
+- **Keys and settings** come from `.env` (see `.env.example`): one key per network, and per
+  network the interval and commitments-per-send range (defaults: testnet 1–5 every 1 s,
+  mainnet 1–2 every 10 s). A network whose key is empty logs why and exits; it stays down.
+  There is no confirmation for mainnet: a mainnet key in `.env` is the go-ahead, and every
+  accepted mainnet commitment is permanent.
+- **What it does:** exactly what the page does, with no end time: sends on a fixed
+  schedule, polls each accepted commitment's proof until it is included (or 60 s pass),
+  keeps going through rate limiting and gateway errors. A rejected key (401) or expired
+  subscription (402) pauses sending; it re-checks with one commitment every 5 minutes and
+  resumes by itself once the key works again.
+- **Logs:** one line per send, a summary per minute (counts, proof time, quota left),
+  and a line whenever something changes (rate limiting starts or ends, key rejected or
+  accepted again) or a commitment has a problem (with its state ID; at most 10 such lines
+  a minute, the rest counted). The key never appears beyond its last 4 characters.
+  Files: `logs/<network>-YYYY-MM-DD.log` (UTC days); earlier days are gzipped, and files
+  older than `LOG_RETENTION_DAYS` (default 14) are deleted. About 13 MB a day per network
+  at one send per second, a tenth of that once gzipped.
+- **Restarts:** a crash is restarted by Docker. `docker compose stop` stops cleanly (proofs
+  already due get 10 s) and keeps the service down, but only until Docker itself restarts
+  (for example on a reboot), when it comes back like after a crash. To turn a network off
+  for good, empty its key and run `docker compose up -d` again, or
+  `docker compose rm -sf mainnet`.
+- **File ownership:** the containers run as `LOADGEN_UID:LOADGEN_GID` (default 1000:1000) so
+  the files in `./logs` belong to you; set both in `.env` if `id -u` / `id -g` differ. With
+  rootless Docker set both to 0 (the container's root is your own user). If `./logs` cannot
+  be written, the service says so in `docker compose logs` and exits.
+
+Without Docker: `NETWORK=testnet API_KEY=… npm run service` (same variables as the
+container; logs go to `./logs`, or `LOG_DIR`). Exit codes: 0 when there is nothing to run,
+130/143 when stopped by a signal, 1 on a crash.
+
 ## Develop
 
 ```sh
 npm ci
 npm run build          # src/ → index.html
-npm test               # unit tests
+npm test               # unit tests (page and service)
 npm run test:live      # live checks against both gateways (read-only on mainnet)
 npm run test:browser   # drives index.html in headless Chromium
 ```

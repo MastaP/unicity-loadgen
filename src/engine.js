@@ -167,13 +167,21 @@ export class LoadRun {
 
   fireSend() {
     const count = this.pickCount();
-    this.sendCount++;
+    if (count === 0) {
+      // Nothing to send this time (the service holds back while it re-checks a key).
+      return;
+    }
+    const send = ++this.sendCount;
     for (let i = 0; i < count; i++) {
-      this.submitOne();
+      this.submitOne(send, count);
     }
   }
 
-  async submitOne() {
+  /**
+   * @param {number} send     Number of the send this submission belongs to.
+   * @param {number} sendSize Submissions in that send.
+   */
+  async submitOne(send, sendSize) {
     const seq = ++this.seq;
     this.inFlightSubmits++;
     this.stats.countSent();
@@ -189,13 +197,14 @@ export class LoadRun {
     const now = this.transport.now();
     if (outcome.kind === 'aborted') {
       this.stats.countAbandoned();
+      this.log(now, { kind: 'abandoned', op: 'submit', send, sendSize, seq, shard: commitment?.shard ?? null, stateId: commitment?.stateId });
       this.maybeFinish(now);
       return;
     }
 
     const shard = commitment?.shard ?? null;
     this.stats.recordSubmit(now, shard, outcome);
-    this.log(now, { ...outcome, op: 'submit', seq, shard, stateId: commitment?.stateId });
+    this.log(now, { ...outcome, op: 'submit', send, sendSize, seq, shard, stateId: commitment?.stateId });
 
     if (outcome.kind === 'ok' && outcome.accepted) {
       if (this.abandoning || this.phase === 'done') {

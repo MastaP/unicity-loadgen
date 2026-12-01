@@ -721,7 +721,7 @@ function describe(event) {
     case 'proof-timeout':
       return ['k-bad', 'proof timeout', 'no proof within 60 s'];
     case 'abandoned':
-      return ['faint', 'dropped', 'stopped before the proof arrived'];
+      return ['faint', 'dropped', event.op === 'submit' ? 'cancelled before the gateway answered' : 'stopped before the proof arrived'];
     default:
       return ['k-bad', `${event.op === 'proof' ? 'proof: ' : ''}${KIND_LABELS[event.kind] ?? event.kind}`, event.detail ?? ''];
   }

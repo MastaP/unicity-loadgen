@@ -62,6 +62,12 @@ test('sends on a fixed schedule with a random count per send, then drains', asyn
   );
   assert.equal(h.calls.submits.length, 16, '2+5+3+4+2');
   assert.equal(h.run.sendCount, 5);
+  const submits = h.events.filter((e) => e.op === 'submit');
+  assert.deepEqual(
+    [1, 2, 3, 4, 5].map((send) => submits.filter((e) => e.send === send).map((e) => e.sendSize)),
+    [[2, 2], [5, 5, 5, 5, 5], [3, 3, 3], [4, 4, 4, 4], [2, 2]],
+    'every submission names its send and that send size',
+  );
   await h.advance(5000);
   assert.equal(h.run.stopReason, 'period over');
   await h.advance(6100);
@@ -313,4 +319,31 @@ test('a page error while building is counted, not thrown', async () => {
   await flush();
   assert.equal(h.run.stats.failures.get('client-error'), 1);
   assert.equal(h.run.phase, 'running');
+});
+
+test('a send of zero commitments sends nothing and is not counted as a send', async () => {
+  const counts = [2, 0, 0, 1];
+  const h = harness({ pickCount: () => counts.shift() ?? 0 });
+  h.run.start(0);
+  await h.advance(3500);
+  assert.equal(h.calls.submits.length, 3);
+  assert.equal(h.run.sendCount, 2);
+  assert.deepEqual(h.events.filter((e) => e.op === 'submit').map((e) => e.send), [1, 1, 2]);
+});
+
+test('a submission cancelled by "Stop now" is reported as abandoned with its send', async () => {
+  const h = harness({ submit: (c, signal) => new Promise((resolve) => signal.addEventListener('abort', () => resolve({ kind: 'aborted', ms: 1 }))) });
+  h.run.start(0);
+  await flush();
+  h.run.stop(0);
+  h.run.stop(0);
+  await flush();
+  await flush();
+  assert.equal(h.run.phase, 'done');
+  const abandoned = h.events.filter((e) => e.kind === 'abandoned');
+  assert.equal(abandoned.length, 1);
+  assert.equal(abandoned[0].op, 'submit');
+  assert.equal(abandoned[0].send, 1);
+  assert.equal(abandoned[0].sendSize, 1);
+  assert.equal(abandoned[0].stateId, 's1');
 });

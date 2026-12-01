@@ -1,0 +1,42 @@
+# Two unattended load generators, one per network. Keys and settings come from .env
+# (see .env.example). A service without a key logs why and exits; it stays down.
+#
+#   docker compose up -d --build    start (or apply .env changes)
+#   docker compose logs -f          follow both; files are in ./logs
+#
+# To turn a network off for good, empty its key in .env and run `up -d` again, or
+# `docker compose rm -sf mainnet`. A plain `stop` lasts only until Docker restarts.
+
+x-loadgen: &loadgen
+  build: .
+  restart: on-failure
+  stop_grace_period: 20s
+  user: "${LOADGEN_UID:-1000}:${LOADGEN_GID:-1000}"
+  volumes:
+    - ./logs:/logs
+  logging:
+    driver: local
+    options:
+      max-size: 10m
+      max-file: "3"
+
+services:
+  testnet:
+    <<: *loadgen
+    environment:
+      NETWORK: testnet
+      API_KEY: ${TESTNET_API_KEY:-}
+      INTERVAL_SEC: ${TESTNET_INTERVAL_SEC:-}
+      COUNT_MIN: ${TESTNET_COUNT_MIN:-}
+      COUNT_MAX: ${TESTNET_COUNT_MAX:-}
+      LOG_RETENTION_DAYS: ${LOG_RETENTION_DAYS:-}
+
+  mainnet:
+    <<: *loadgen
+    environment:
+      NETWORK: mainnet
+      API_KEY: ${MAINNET_API_KEY:-}
+      INTERVAL_SEC: ${MAINNET_INTERVAL_SEC:-}
+      COUNT_MIN: ${MAINNET_COUNT_MIN:-}
+      COUNT_MAX: ${MAINNET_COUNT_MAX:-}
+      LOG_RETENTION_DAYS: ${LOG_RETENTION_DAYS:-}

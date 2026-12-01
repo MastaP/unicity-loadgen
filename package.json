@@ -2,10 +2,11 @@
   "name": "unicity-loadgen",
   "version": "0.1.0",
   "private": true,
-  "description": "Self-contained web page that generates certification load on a Unicity network",
+  "description": "Generates certification load on a Unicity network: a self-contained web page and an unattended service",
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
+    "service": "node service/main.js",
     "test": "node --test test/unit/*.test.mjs",
     "test:live": "node test/live.mjs",
     "test:browser": "node test/browser.mjs"
