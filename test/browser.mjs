@@ -65,6 +65,26 @@ test('loads, lists testnet shards, keeps a worker clock', async () => {
   await context.close();
 });
 
+test('settings saved with one fixed interval open as a fixed gap range; new ones default to random gaps', async () => {
+  const fresh = await openPage(browser);
+  assert.equal(await fresh.page.inputValue('#intervalMinSec'), '0');
+  assert.equal(await fresh.page.inputValue('#intervalMaxSec'), '2');
+  await fresh.context.close();
+
+  const context = await browser.newContext();
+  await context.addInitScript(() => {
+    if (!localStorage.getItem('unicity-loadgen:v1')) {
+      localStorage.setItem('unicity-loadgen:v1', JSON.stringify({ countMax: 4, countMin: 2, intervalSec: 5, network: 'testnet', periodMin: 1 }));
+    }
+  });
+  const page = await context.newPage();
+  await page.goto(PAGE);
+  assert.equal(await page.inputValue('#intervalMinSec'), '5');
+  assert.equal(await page.inputValue('#intervalMaxSec'), '5');
+  assert.match(await page.textContent('#offered'), /^2–4 every 5 s ≈ 0\.6 commitments\/s/);
+  await context.close();
+});
+
 test('form validation blocks a bad range and a missing key', async () => {
   const { context, page } = await openPage(browser);
   await page.fill('#countMin', '5');
@@ -78,6 +98,17 @@ test('form validation blocks a bad range and a missing key', async () => {
   await page.fill('#countMax', '2');
   assert.equal(await page.textContent('#formError'), '', 'a lower count of 0 is allowed');
   assert.match(await page.textContent('#offered'), /0–2 every/);
+  await page.fill('#intervalMinSec', '3');
+  await page.fill('#intervalMaxSec', '1');
+  assert.match(await page.textContent('#formError'), /longest gap/);
+  await page.fill('#intervalMinSec', '0');
+  await page.fill('#intervalMaxSec', '0');
+  assert.match(await page.textContent('#formError'), /longest gap/, 'gaps of only 0 are refused');
+  await page.fill('#countMin', '1');
+  await page.fill('#countMax', '3');
+  await page.fill('#intervalMaxSec', '4');
+  assert.equal(await page.textContent('#formError'), '', 'a shortest gap of 0 is allowed');
+  assert.match(await page.textContent('#offered'), /^1–3 every 0–4 s ≈ 1 commitments\/s on average/);
   await page.fill('#apiKey', '');
   await page.click('#startBtn');
   assert.match(await page.textContent('#formError'), /API key/);
@@ -90,7 +121,8 @@ test('a rejected key stops the run with a 401 (real testnet)', async () => {
   await page.waitForFunction(() => document.querySelectorAll('#shardChips input').length === 8, null, { timeout: 15_000 });
   await page.fill('#apiKey', 'key_00000000-0000-4000-8000-000000000000');
   await page.fill('#periodMin', '1');
-  await page.fill('#intervalSec', '1');
+  await page.fill('#intervalMinSec', '1');
+  await page.fill('#intervalMaxSec', '1');
   await page.fill('#countMin', '2');
   await page.fill('#countMax', '3');
   await page.click('#startBtn');
@@ -165,7 +197,8 @@ for (const colorScheme of ['light', 'dark']) {
     assert.match(await page.textContent('#shardNote'), /1 of 8 shards/);
     await page.fill('#apiKey', 'key_mock');
     await page.fill('#periodMin', '0.15');
-    await page.fill('#intervalSec', '0.5');
+    await page.fill('#intervalMinSec', '0.5');
+    await page.fill('#intervalMaxSec', '0.5');
     await page.fill('#countMin', '3');
     await page.fill('#countMax', '8');
     await page.click('#startBtn');
@@ -272,7 +305,8 @@ test('failure details stay open while the page redraws', async () => {
   await page.waitForFunction(() => document.querySelectorAll('#shardChips input').length === 8, null, { timeout: 15_000 });
   await page.fill('#apiKey', 'key_mock');
   await page.fill('#periodMin', '0');
-  await page.fill('#intervalSec', '0.2');
+  await page.fill('#intervalMinSec', '0.2');
+  await page.fill('#intervalMaxSec', '0.2');
   await page.click('#startBtn');
   await page.waitForSelector('#failures details summary');
   await page.click('#failures details summary');
@@ -293,10 +327,11 @@ test('two tabs do not erase each other\'s saved keys', async () => {
   await b.click('label[for=net-mainnet]');
   await b.fill('#apiKey', 'key_mainnet_from_b');
   await a.waitForTimeout(200);
-  await a.fill('#intervalSec', '2');
+  await a.fill('#intervalMinSec', '2');
+  await a.fill('#intervalMaxSec', '2');
   const saved = await a.evaluate(() => JSON.parse(localStorage.getItem('unicity-loadgen:v1')));
   assert.equal(saved.keys.mainnet, 'key_mainnet_from_b');
-  assert.equal(saved.intervalSec, 2);
+  assert.equal(saved.intervalMaxSec, 2);
   await context.close();
 });
 
@@ -307,7 +342,8 @@ test('real testnet run from file:// gets every accepted commitment included', { 
   await page.waitForFunction(() => document.querySelectorAll('#shardChips input').length === 8, null, { timeout: 15_000 });
   await page.fill('#apiKey', TESTNET_KEY);
   await page.fill('#periodMin', '0.25');
-  await page.fill('#intervalSec', '1');
+  await page.fill('#intervalMinSec', '1');
+  await page.fill('#intervalMaxSec', '1');
   await page.fill('#countMin', '1');
   await page.fill('#countMax', '3');
   await page.click('#startBtn');

@@ -164,7 +164,8 @@ export class Service {
     const c = this.config;
     this.startedAt = now;
     this.minute = Math.floor(now / MINUTE_MS);
-    this.write(now, `start: ${c.gatewayUrl} · ${c.countMin}–${c.countMax} every ${c.intervalSec}s · key ${keyHint(c.apiKey)}`);
+    const gap = c.intervalMinSec === c.intervalMaxSec ? `${c.intervalMinSec}s` : `${c.intervalMinSec}–${c.intervalMaxSec}s`;
+    this.write(now, `start: ${c.gatewayUrl} · ${c.countMin}–${c.countMax} every ${gap} · key ${keyHint(c.apiKey)}`);
     this.state = 'shards';
     this.nextShardTryAt = now;
     this.tick(now);
@@ -261,13 +262,14 @@ export class Service {
    * @param {boolean} recheck After a rejected key: probe with single commitments until one is accepted.
    */
   startRun(now, recheck) {
-    const { countMax, countMin, intervalSec } = this.config;
+    const { countMax, countMin, intervalMaxSec, intervalMinSec } = this.config;
     this.probing = recheck;
     this.probeInFlight = false;
     this.nextProbeAt = now;
     const run = new LoadRun({
       allShards: this.allShards,
-      intervalMs: intervalSec * 1000,
+      intervalMaxMs: intervalMaxSec * 1000,
+      intervalMinMs: intervalMinSec * 1000,
       max: countMax,
       min: countMin,
       onEvent: (event) => {

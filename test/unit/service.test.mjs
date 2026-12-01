@@ -18,7 +18,7 @@ function harness({ submit, poll, fetchShards, config } = {}) {
   const exits = [];
   let n = 0;
   const service = new Service({
-    config: { apiKey: 'sk_test_0123456789', countMax: 1, countMin: 1, gatewayUrl: 'https://gw.example', intervalSec: 1, logDir: '-', network: 'testnet', retentionDays: 14, ...config },
+    config: { apiKey: 'sk_test_0123456789', countMax: 1, countMin: 1, gatewayUrl: 'https://gw.example', intervalMaxSec: 1, intervalMinSec: 1, logDir: '-', network: 'testnet', retentionDays: 14, ...config },
     onExit: (code) => exits.push(code),
     transport: {
       build: async () => {
@@ -80,6 +80,18 @@ test('with a lower count of 0, some sends carry nothing and leave no line', asyn
   assert.equal(sends.length, h.submits.length, 'one line per send that carried a commitment');
   assert.deepEqual(sends.map((l) => Number(/#(\d+)/.exec(l.message)[1])), sends.map((_, i) => i + 1), 'numbered without gaps');
   assert.equal(h.matching(/0 sent/).length, 0);
+});
+
+test('with a gap range, sends come at random gaps inside it, about the mean apart', async () => {
+  const h = harness({ config: { intervalMaxSec: 2, intervalMinSec: 0 } });
+  await h.start();
+  assert.match(h.lines[0].message, / · 1–1 every 0–2s · /);
+  await h.advance(400_000, 20);
+  const gaps = h.submits.slice(1).map((t, i) => t - h.submits[i]);
+  assert.ok(gaps.length > 300 && gaps.length < 500, `about one send per second on average (${gaps.length} in 400 s)`);
+  assert.ok(Math.max(...gaps) <= 2000 + 20, 'never longer than the longest gap (plus one tick)');
+  assert.ok(gaps.filter((g) => g < 300).length > 0.05 * gaps.length, 'short gaps happen');
+  assert.ok(gaps.filter((g) => g > 1700).length > 0.05 * gaps.length, 'long gaps happen');
 });
 
 test('a minute with no activity writes no minute line', async () => {

@@ -19,9 +19,10 @@ checkout in a browser (straight from disk is fine; no server needed).
    on GitHub Pages every project page of the same owner shares `mastap.github.io`; use the
    file from disk if that matters for your key.
 2. Untick shards to aim the load at some of them only (all are ticked by default).
-3. Set the **period** (minutes; 0 runs until you stop it), how often to send, and the
-   range of commitments per send. Each send picks a random count from the range; with a
-   lower count of 0, some sends carry nothing, at random.
+3. Set the **period** (minutes; 0 runs until you stop it), the shortest and longest gap
+   between sends, and the range of commitments per send. Each gap is picked at random
+   from its range (a shortest gap of 0 allows back-to-back sends), and each send picks a
+   random count from its range (a lower count of 0 lets some sends carry nothing).
 4. **Start**. Mainnet asks for confirmation first: accepted mainnet commitments are permanent.
 
 **Stop** stops new sends and waits for proofs still due; **Stop now** drops them. A 401
@@ -65,8 +66,11 @@ docker compose logs -f    # or read ./logs
 ```
 
 - **Keys and settings** come from `.env` (see `.env.example`): one key per network, and per
-  network the interval and commitments-per-send range (defaults: testnet 1–5 every 1 s,
-  mainnet 1–2 every 10 s; a minimum of 0 makes some sends, at random, carry nothing). A network whose key is empty logs why and exits; it stays down.
+  network the gap range between sends and the commitments-per-send range (defaults:
+  testnet 1–5 every 0–2 s, mainnet 1–2 every 0–20 s, i.e. one send per 1 s / 10 s on
+  average; a lower count of 0 makes some sends, at random, carry nothing). An older
+  `*_INTERVAL_SEC` still works as a fixed gap. A network whose key is empty logs why and
+  exits; it stays down.
   There is no confirmation for mainnet: a mainnet key in `.env` is the go-ahead, and every
   accepted mainnet commitment is permanent.
 - **What it does:** exactly what the page does, with no end time: sends on a fixed

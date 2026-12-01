@@ -5,8 +5,22 @@ export const PROOF_POLL_INTERVAL_MS = 1000;
 /** How long after acceptance a proof may take before the commitment counts as a proof timeout. */
 export const PROOF_TIMEOUT_MS = 60_000;
 
+/** Most sends fired in one tick; a guard against a gap picker that keeps returning 0. */
+const MAX_SENDS_PER_TICK = 1000;
+
 /** Submission outcomes after which every further submission would fail the same way. */
 const FATAL_KINDS = new Set(['expired', 'unauthorized']);
+
+/**
+ * Uniform random gap in [minMs, maxMs].
+ *
+ * @param {number} minMs
+ * @param {number} maxMs
+ * @returns {number}
+ */
+export function randomGap(minMs, maxMs) {
+  return minMs + Math.random() * (maxMs - minMs);
+}
 
 /**
  * Uniform random integer in [min, max].
@@ -33,7 +47,9 @@ export function randomInt(min, max) {
 export class LoadRun {
   /**
    * @param {object} options
-   * @param {number} options.intervalMs  Time between sends.
+   * @param {number} [options.intervalMinMs] Shortest gap between sends (may be 0).
+   * @param {number} [options.intervalMaxMs] Longest gap between sends; each gap is drawn uniformly from [min, max].
+   * @param {number} [options.intervalMs]    Fixed gap: shorthand for min = max.
    * @param {number} options.periodMs    Run length; 0 runs until stopped.
    * @param {number} options.min         Fewest commitments per send.
    * @param {number} options.max         Most commitments per send.
@@ -43,9 +59,11 @@ export class LoadRun {
    * @param {(event: object) => void} [options.onEvent] Called for every logged event.
    * @param {(run: LoadRun) => void} [options.onPhase] Called when the phase changes.
    * @param {(n: number) => number} [options.pickCount] Override for the per-send count picker (tests).
+   * @param {() => number} [options.pickInterval] Override for the gap picker (tests).
    */
   constructor(options) {
-    this.intervalMs = options.intervalMs;
+    this.intervalMinMs = options.intervalMinMs ?? options.intervalMs;
+    this.intervalMaxMs = options.intervalMaxMs ?? options.intervalMs;
     this.periodMs = options.periodMs;
     this.min = options.min;
     this.max = options.max;
@@ -55,6 +73,7 @@ export class LoadRun {
     this.onEvent = options.onEvent ?? (() => {});
     this.onPhase = options.onPhase ?? (() => {});
     this.pickCount = options.pickCount ?? (() => randomInt(this.min, this.max));
+    this.pickInterval = options.pickInterval ?? (() => randomGap(this.intervalMinMs, this.intervalMaxMs));
 
     this.stats = new Stats();
     this.phase = 'idle';
@@ -138,17 +157,23 @@ export class LoadRun {
       if (this.endsAt !== null && now >= this.endsAt) {
         this.stopReason = 'period over';
         this.setPhase('draining');
-      } else if (now >= this.nextSendAt) {
-        // Fixed schedule. If the page fell more than one interval behind (a
-        // frozen tab, a long GC), skip the missed sends rather than burst them.
-        const behind = now - this.nextSendAt;
-        if (behind >= this.intervalMs) {
-          const missed = Math.floor(behind / this.intervalMs);
-          this.stats.countMissedSends(missed);
-          this.nextSendAt += missed * this.intervalMs;
+      } else {
+        // Each send schedules the next one a random gap later, counted from when
+        // it was due, not from when it fired, so the average rate holds. Gaps can
+        // be shorter than a tick, so every send due by now fires. If the page fell
+        // more than one longest gap behind (a frozen tab, a long GC), the sends it
+        // missed are skipped rather than burst.
+        for (let fired = 0; now >= this.nextSendAt && fired < MAX_SENDS_PER_TICK; fired++) {
+          const behind = now - this.nextSendAt;
+          const meanGap = (this.intervalMinMs + this.intervalMaxMs) / 2;
+          if (behind >= this.intervalMaxMs && meanGap > 0) {
+            const missed = Math.floor(behind / meanGap);
+            this.stats.countMissedSends(missed);
+            this.nextSendAt += missed * meanGap;
+          }
+          this.nextSendAt += this.pickInterval();
+          this.fireSend();
         }
-        this.nextSendAt += this.intervalMs;
-        this.fireSend();
       }
     }
 

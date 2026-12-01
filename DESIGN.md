@@ -19,10 +19,13 @@ through the subscription gateway (SGW), in order to:
 - One self-contained `index.html` that works opened from disk (`file://`).
 - Network choice: testnet (`https://gateway.testnet2.unicity.network`) or
   mainnet (`https://gateway.mainnet.unicity.network`), each with its own API key.
-- User sets: **period** (run length; 0 = until stopped), **frequency** (interval
-  between sends, seconds, fractional allowed), and a **min–max range**; each send
-  submits a random count of commitments drawn from that range. The minimum may be 0, so
-  some sends carry nothing, at random (the maximum must be at least 1).
+- User sets: **period** (run length; 0 = until stopped), a **gap range** (shortest
+  and longest time between sends, seconds, fractional allowed; each gap is drawn
+  uniformly from it, the shortest may be 0, the longest must be at least 0.05 s), and a
+  **count range**; each send submits a random count of commitments drawn from it. The
+  lower count may be 0, so some sends carry nothing, at random (the upper must be at
+  least 1). Random gaps keep the load from showing up as an even beat on the network
+  status page, which shows single rounds (~0.9 s) per shard.
 - Every commitment uses a fresh random secp256k1 key pair, a random source state
   hash and a random transaction hash, and is correctly signed, so the aggregator
   accepts it.
@@ -72,12 +75,13 @@ through the subscription gateway (SGW), in order to:
 
 ## Behaviour
 
-- **Pacing:** sends fire on a fixed schedule (drift corrected), independent of
-  earlier replies, so the offered load is what was set. A send's commitments are
-  submitted concurrently. The clock runs in a dedicated worker, because
+- **Pacing:** each send schedules the next one a random gap later, counted from
+  when it was due rather than when it fired (drift corrected), independent of
+  earlier replies, so the average offered load is what was set. A send's commitments
+  are submitted concurrently. The clock runs in a dedicated worker, because
   main-thread timers in a hidden tab are throttled to 1/s and then 1/min. If the
-  page still falls more than one interval behind, the missed sends are skipped
-  (and counted) rather than burst.
+  page still falls more than one longest gap behind, the missed sends are skipped
+  (and counted, in average gaps) rather than burst.
 - **Shard targeting:** shard checkboxes loaded from `/config/shards`, all ticked
   by default. Each commitment re-rolls its random source state hash until its
   state ID falls in a ticked shard (expected ≤ 8 tries on testnet).

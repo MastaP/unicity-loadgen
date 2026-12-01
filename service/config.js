@@ -2,13 +2,13 @@ import { NETWORKS } from '../src/gateway.js';
 
 /** Load settings used when the environment leaves them unset or empty. */
 export const DEFAULTS = {
-  mainnet: { countMax: 2, countMin: 1, intervalSec: 10 },
-  testnet: { countMax: 5, countMin: 1, intervalSec: 1 },
+  mainnet: { countMax: 2, countMin: 1, intervalMaxSec: 20, intervalMinSec: 0 },
+  testnet: { countMax: 5, countMin: 1, intervalMaxSec: 2, intervalMinSec: 0 },
 };
 export const DEFAULT_RETENTION_DAYS = 14;
 
-/** Same limits as the page's form; counts are checked below (0 ≤ min ≤ max, 1 ≤ max). */
-const MIN_INTERVAL_SEC = 0.05;
+/** Same limits as the page's form: 0 ≤ gap min ≤ gap max, gap max ≥ 0.05 s; 0 ≤ count min ≤ count max, count max ≥ 1. */
+const MIN_LONGEST_GAP_SEC = 0.05;
 const MAX_COUNT = 10_000;
 
 /**
@@ -40,14 +40,24 @@ export function parseConfig(env, defaultLogDir) {
   }
 
   const number = (name, fallback) => (text(env[name]) === '' ? fallback : Number(text(env[name])));
-  const intervalSec = number('INTERVAL_SEC', defaults.intervalSec);
+  // INTERVAL_SEC, the earlier fixed interval, still works: it sets both ends.
+  const fixedInterval = number('INTERVAL_SEC', null);
+  const intervalMinSec = number('INTERVAL_MIN_SEC', fixedInterval ?? defaults.intervalMinSec);
+  const intervalMaxSec = number('INTERVAL_MAX_SEC', fixedInterval ?? defaults.intervalMaxSec);
   const countMin = number('COUNT_MIN', defaults.countMin);
   const countMax = number('COUNT_MAX', defaults.countMax);
   const retentionDays = number('LOG_RETENTION_DAYS', DEFAULT_RETENTION_DAYS);
 
   const problems = [];
-  if (!Number.isFinite(intervalSec) || intervalSec < MIN_INTERVAL_SEC) {
-    problems.push(`INTERVAL_SEC must be a number of seconds, at least ${MIN_INTERVAL_SEC}`);
+  if (fixedInterval !== null && (!Number.isFinite(fixedInterval) || fixedInterval < MIN_LONGEST_GAP_SEC)) {
+    problems.push(`INTERVAL_SEC must be a number of seconds, at least ${MIN_LONGEST_GAP_SEC}`);
+  } else {
+    if (!Number.isFinite(intervalMinSec) || intervalMinSec < 0) {
+      problems.push('INTERVAL_MIN_SEC must be a number of seconds, at least 0');
+    }
+    if (!Number.isFinite(intervalMaxSec) || intervalMaxSec < MIN_LONGEST_GAP_SEC || intervalMaxSec < intervalMinSec) {
+      problems.push(`INTERVAL_MAX_SEC must be a number of seconds, at least ${MIN_LONGEST_GAP_SEC} and INTERVAL_MIN_SEC`);
+    }
   }
   // A minimum of 0 lets some sends carry nothing, at random; the maximum must allow some load.
   if (!Number.isInteger(countMin) || countMin < 0) {
@@ -69,7 +79,8 @@ export function parseConfig(env, defaultLogDir) {
       countMax,
       countMin,
       gatewayUrl: NETWORKS[network].url,
-      intervalSec,
+      intervalMaxSec,
+      intervalMinSec,
       logDir: text(env.LOG_DIR) || defaultLogDir,
       network,
       retentionDays,

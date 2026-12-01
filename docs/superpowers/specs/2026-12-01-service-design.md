@@ -19,7 +19,8 @@ are for checking afterwards what it did and what the gateway answered.
   exits, and stays down: no restart loop.
 - Each service generates the same load as the page with period 0 (runs until stopped):
   the same commitments (fresh random key pair, random source state and transaction hash,
-  signed with the SDK), sends on a fixed schedule, a random count per send drawn from a
+  signed with the SDK), sends at random gaps drawn from a min–max range (added
+  2026-12-01; first version used a fixed interval), a random count per send drawn from a
   min–max range, then polls `get_inclusion_proof.v2` every second until the proof is
   present or 60 s pass. Proofs are discarded.
 - Per-network load settings in `.env`, with defaults.
@@ -84,15 +85,17 @@ Inside the container (and for the plain Node command):
 |---|---|---|
 | `NETWORK` | `testnet` or `mainnet` | required |
 | `API_KEY` | that network's SGW key | required (empty = not running) |
-| `INTERVAL_SEC` | time between sends, fractional allowed | testnet 1, mainnet 10 |
+| `INTERVAL_MIN_SEC`, `INTERVAL_MAX_SEC` | gap before each send, drawn uniformly from the range, fractional allowed | testnet 0–2, mainnet 0–20 |
+| `INTERVAL_SEC` | earlier fixed interval; sets both ends where they are not given | unset |
 | `COUNT_MIN`, `COUNT_MAX` | commitments per send, inclusive range | testnet 1–5, mainnet 1–2 |
 | `LOG_DIR` | where log files go | `/logs` in the image, `./logs` otherwise |
 | `LOG_RETENTION_DAYS` | days of log files kept, whole number ≥ 1 | 14 |
 
 `compose.yaml` maps the `.env` names onto these per service (`TESTNET_API_KEY` →
-`API_KEY` for `testnet`, `MAINNET_INTERVAL_SEC` → `INTERVAL_SEC` for `mainnet`, and so
+`API_KEY` for `testnet`, `MAINNET_INTERVAL_MIN_SEC` → `INTERVAL_MIN_SEC` for `mainnet`, and so
 on); `LOG_RETENTION_DAYS` is shared. A committed `.env.example` lists every variable;
-`.env` is gitignored. Validation uses the page's limits: interval ≥ 0.05 s, counts whole
+`.env` is gitignored. Validation uses the page's limits: 0 ≤ shortest gap ≤ longest gap,
+longest gap ≥ 0.05 s; counts whole
 numbers, 0 ≤ min ≤ max ≤ 10,000 and max ≥ 1. A pick of 0 skips that send: nothing is
 submitted, no send line is written, and send numbers count only sends that carried
 something.

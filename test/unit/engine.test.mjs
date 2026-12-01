@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { LoadRun, PROOF_POLL_INTERVAL_MS, PROOF_TIMEOUT_MS } from '../../src/engine.js';
+import { LoadRun, PROOF_POLL_INTERVAL_MS, PROOF_TIMEOUT_MS, randomGap } from '../../src/engine.js';
 
 const flush = () => new Promise((resolve) => setImmediate(resolve));
 
@@ -346,4 +346,42 @@ test('a submission cancelled by "Stop now" is reported as abandoned with its sen
   assert.equal(abandoned[0].send, 1);
   assert.equal(abandoned[0].sendSize, 1);
   assert.equal(abandoned[0].stateId, 's1');
+});
+
+test('gaps are drawn from [shortest, longest]; each is counted from when the send was due', async () => {
+  const gaps = [0, 700, 0, 0, 300];
+  const h = harness({ pickInterval: () => gaps.shift() ?? 10_000 });
+  h.run.start(0);
+  await flush();
+  await h.advance(2000, 50);
+  assert.deepEqual(h.calls.submits.map((s) => s.at), [0, 0, 700, 700, 700, 1000], 'a 0 gap fires at the same moment; later sends stay on the drawn schedule');
+});
+
+test('the default gap picker stays inside the range and averages its middle', () => {
+  const values = Array.from({ length: 20_000 }, () => randomGap(0, 2000));
+  assert.ok(values.every((v) => v >= 0 && v <= 2000));
+  const mean = values.reduce((a, b) => a + b, 0) / values.length;
+  assert.ok(Math.abs(mean - 1000) < 30, `mean ${mean}`);
+  assert.equal(randomGap(1500, 1500), 1500, 'min = max is a fixed gap');
+});
+
+test('a run that fell more than one longest gap behind skips the missed sends', async () => {
+  const h = harness({ intervalMaxMs: 2000, intervalMinMs: 0, pickInterval: () => 1000 });
+  h.run.start(0);
+  await flush();
+  h.clock.t = 10_500; // frozen for 10.5 s
+  h.run.tick(h.clock.t);
+  await flush();
+  assert.equal(h.calls.submits.length, 2, 'one send on wake-up, no burst');
+  assert.equal(h.run.stats.missedSends, 9, 'behind by 9.5 average gaps');
+});
+
+test('gaps shorter than a tick keep the configured rate, with no sends counted as missed', async () => {
+  const h = harness({ intervalMaxMs: 50, intervalMinMs: 0 });
+  h.run.start(0);
+  await flush();
+  await h.advance(100_000, 20);
+  const sends = h.run.sendCount;
+  assert.ok(Math.abs(sends - 4000) < 250, `about one send per 25 ms on average (${sends})`);
+  assert.equal(h.run.stats.missedSends, 0);
 });

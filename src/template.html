@@ -190,7 +190,7 @@
     <div class="row">
       <label class="field">Period <input type="number" id="periodMin" min="0" step="any"> min</label>
       <span class="faint">0 = until stopped</span>
-      <label class="field">Every <input type="number" id="intervalSec" min="0.05" step="any"> s</label>
+      <label class="field">Every <input type="number" id="intervalMinSec" min="0" step="any" title="Shortest gap between sends (0 = right after)"> – <input type="number" id="intervalMaxSec" min="0.05" step="any" title="Longest gap between sends"> s</label>
       <label class="field">Commitments per send <input type="number" id="countMin" min="0" step="1"> – <input type="number" id="countMax" min="1" step="1"></label>
     </div>
 

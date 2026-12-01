@@ -16,7 +16,8 @@ const $ = (id) => document.getElementById(id);
 const DEFAULT_SETTINGS = {
   countMax: 10,
   countMin: 1,
-  intervalSec: 1,
+  intervalMaxSec: 2,
+  intervalMinSec: 0,
   keys: { mainnet: '', testnet: '' },
   network: 'testnet',
   periodMin: 5,
@@ -41,10 +42,15 @@ function parseSettings(text) {
   if (!isObject(raw)) {
     return out;
   }
-  for (const field of ['countMax', 'countMin', 'intervalSec', 'periodMin']) {
+  for (const field of ['countMax', 'countMin', 'intervalMaxSec', 'intervalMinSec', 'periodMin']) {
     if (Number.isFinite(raw[field])) {
       out[field] = raw[field];
     }
+  }
+  // Settings saved before gaps were randomized hold one fixed interval.
+  if (Number.isFinite(raw.intervalSec) && !Number.isFinite(raw.intervalMinSec) && !Number.isFinite(raw.intervalMaxSec)) {
+    out.intervalMinSec = raw.intervalSec;
+    out.intervalMaxSec = raw.intervalSec;
   }
   if (typeof raw.network === 'string' && NETWORKS[raw.network]) {
     out.network = raw.network;
@@ -154,15 +160,20 @@ function shardLabel(shard) {
 
 function readForm() {
   const periodMin = Number($('periodMin').value);
-  const intervalSec = Number($('intervalSec').value);
+  const intervalMinSec = Number($('intervalMinSec').value);
+  const intervalMaxSec = Number($('intervalMaxSec').value);
   const countMin = Number($('countMin').value);
   const countMax = Number($('countMax').value);
   const errors = [];
   if (!Number.isFinite(periodMin) || periodMin < 0) {
     errors.push('Period must be 0 or more minutes.');
   }
-  if (!Number.isFinite(intervalSec) || intervalSec < 0.05) {
-    errors.push('Send at most every 0.05 s.');
+  // Each gap between sends is drawn from [shortest, longest]; 0 means right after.
+  if (!Number.isFinite(intervalMinSec) || intervalMinSec < 0) {
+    errors.push('The shortest gap must be 0 s or more.');
+  }
+  if (!Number.isFinite(intervalMaxSec) || intervalMaxSec < 0.05 || intervalMaxSec < intervalMinSec) {
+    errors.push('The longest gap must be at least 0.05 s and no shorter than the shortest.');
   }
   // A lower count of 0 lets some sends carry nothing, at random.
   if (!Number.isInteger(countMin) || countMin < 0) {
@@ -174,7 +185,15 @@ function readForm() {
   if (Number.isInteger(countMax) && countMax > 10_000) {
     errors.push('At most 10,000 commitments per send.');
   }
-  return { countMax, countMin, errors, intervalSec, periodMin };
+  return { countMax, countMin, errors, intervalMaxSec, intervalMinSec, periodMin };
+}
+
+/**
+ * @param {object} form From readForm, without errors.
+ * @returns {number} Average commitments per second.
+ */
+function averageRate(form) {
+  return (form.countMin + form.countMax) / (form.intervalMinSec + form.intervalMaxSec);
 }
 
 function selectedShards() {
@@ -191,11 +210,12 @@ function updateOffered() {
     return;
   }
   $('formError').textContent = '';
-  const perSecond = (form.countMin + form.countMax) / 2 / form.intervalSec;
+  const perSecond = averageRate(form);
   const perSend = form.countMin === form.countMax ? `${fmt(form.countMin)}` : `${fmt(form.countMin)}–${fmt(form.countMax)}`;
+  const gap = form.intervalMinSec === form.intervalMaxSec ? `${form.intervalMinSec} s` : `${form.intervalMinSec}–${form.intervalMaxSec} s`;
   const rate = perSecond >= 10 ? Math.round(perSecond) : Number(perSecond.toFixed(2));
   const duration = form.periodMin > 0 ? `for ${form.periodMin} min` : 'until stopped';
-  out.textContent = `${perSend} every ${form.intervalSec} s ≈ ${fmt(rate)} commitments/s ${duration}, plus about one proof request per accepted commitment per second until it is included.`;
+  out.textContent = `${perSend} every ${gap} ≈ ${fmt(rate)} commitments/s on average ${duration}, plus about one proof request per accepted commitment per second until it is included.`;
 }
 
 function setFormEnabled(enabled) {
@@ -299,7 +319,7 @@ function startRun() {
     return;
   }
   if (network === 'mainnet') {
-    const rate = (form.countMin + form.countMax) / 2 / form.intervalSec;
+    const rate = averageRate(form);
     const ok = window.confirm(
       `Send to MAINNET?\n\nAbout ${rate.toFixed(rate >= 10 ? 0 : 2)} commitments per second ` +
         `${form.periodMin > 0 ? `for ${form.periodMin} min` : 'until you stop it'}.\n\n` +
@@ -318,7 +338,8 @@ function startRun() {
   let created = null;
   run = created = new LoadRun({
     allShards: shardPrefixes,
-    intervalMs: form.intervalSec * 1000,
+    intervalMaxMs: form.intervalMaxSec * 1000,
+    intervalMinMs: form.intervalMinSec * 1000,
     max: form.countMax,
     min: form.countMin,
     onEvent: (event) => {
@@ -749,11 +770,12 @@ function renderLog() {
 
 function init() {
   $('periodMin').value = settings.periodMin;
-  $('intervalSec').value = settings.intervalSec;
+  $('intervalMinSec').value = settings.intervalMinSec;
+  $('intervalMaxSec').value = settings.intervalMaxSec;
   $('countMin').value = settings.countMin;
   $('countMax').value = settings.countMax;
 
-  for (const id of ['periodMin', 'intervalSec', 'countMin', 'countMax']) {
+  for (const id of ['periodMin', 'intervalMinSec', 'intervalMaxSec', 'countMin', 'countMax']) {
     $(id).addEventListener('input', () => {
       const value = Number($(id).value);
       if ($(id).value !== '' && Number.isFinite(value)) {
