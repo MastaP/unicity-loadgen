@@ -7,7 +7,7 @@ export const DEFAULTS = {
 };
 export const DEFAULT_RETENTION_DAYS = 14;
 
-/** Same limits as the page's form. */
+/** Same limits as the page's form; counts are checked below (0 ≤ min ≤ max, 1 ≤ max). */
 const MIN_INTERVAL_SEC = 0.05;
 const MAX_COUNT = 10_000;
 
@@ -49,11 +49,12 @@ export function parseConfig(env, defaultLogDir) {
   if (!Number.isFinite(intervalSec) || intervalSec < MIN_INTERVAL_SEC) {
     problems.push(`INTERVAL_SEC must be a number of seconds, at least ${MIN_INTERVAL_SEC}`);
   }
-  if (!Number.isInteger(countMin) || countMin < 1) {
-    problems.push('COUNT_MIN must be a whole number, at least 1');
+  // A minimum of 0 lets some sends carry nothing, at random; the maximum must allow some load.
+  if (!Number.isInteger(countMin) || countMin < 0) {
+    problems.push('COUNT_MIN must be a whole number, at least 0');
   }
-  if (!Number.isInteger(countMax) || countMax < countMin || countMax > MAX_COUNT) {
-    problems.push(`COUNT_MAX must be a whole number from COUNT_MIN to ${MAX_COUNT.toLocaleString('en-US')}`);
+  if (!Number.isInteger(countMax) || countMax < Math.max(countMin, 1) || countMax > MAX_COUNT) {
+    problems.push(`COUNT_MAX must be a whole number, at least 1 and COUNT_MIN, at most ${MAX_COUNT.toLocaleString('en-US')}`);
   }
   if (!Number.isInteger(retentionDays) || retentionDays < 1) {
     problems.push('LOG_RETENTION_DAYS must be a whole number, at least 1');

@@ -70,6 +70,18 @@ test('logs a start line, the shards, one line per send once all its answers are 
   assert.match(minute[0].message, /^minute: sent 180 · accepted 180 · included 177 · 429 0 · errors 0 · proof timeouts 0 · proof p50 1\.0s p95 1\.0s · quota 1,234$/);
 });
 
+test('with a lower count of 0, some sends carry nothing and leave no line', async () => {
+  const h = harness({ config: { countMax: 1, countMin: 0 } });
+  await h.start();
+  await h.advance(200_000, 1000);
+  const ticks = 201;
+  assert.ok(h.submits.length > ticks * 0.3 && h.submits.length < ticks * 0.7, `about half the sends are empty (${h.submits.length} of ${ticks})`);
+  const sends = h.matching(/^send #/);
+  assert.equal(sends.length, h.submits.length, 'one line per send that carried a commitment');
+  assert.deepEqual(sends.map((l) => Number(/#(\d+)/.exec(l.message)[1])), sends.map((_, i) => i + 1), 'numbered without gaps');
+  assert.equal(h.matching(/0 sent/).length, 0);
+});
+
 test('a minute with no activity writes no minute line', async () => {
   const h = harness({ fetchShards: () => new Promise(() => {}) });
   await h.start();

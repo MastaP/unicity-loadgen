@@ -20,7 +20,8 @@ checkout in a browser (straight from disk is fine; no server needed).
    file from disk if that matters for your key.
 2. Untick shards to aim the load at some of them only (all are ticked by default).
 3. Set the **period** (minutes; 0 runs until you stop it), how often to send, and the
-   range of commitments per send. Each send picks a random count from the range.
+   range of commitments per send. Each send picks a random count from the range; with a
+   lower count of 0, some sends carry nothing, at random.
 4. **Start**. Mainnet asks for confirmation first: accepted mainnet commitments are permanent.
 
 **Stop** stops new sends and waits for proofs still due; **Stop now** drops them. A 401
@@ -65,7 +66,7 @@ docker compose logs -f    # or read ./logs
 
 - **Keys and settings** come from `.env` (see `.env.example`): one key per network, and per
   network the interval and commitments-per-send range (defaults: testnet 1–5 every 1 s,
-  mainnet 1–2 every 10 s). A network whose key is empty logs why and exits; it stays down.
+  mainnet 1–2 every 10 s; a minimum of 0 makes some sends, at random, carry nothing). A network whose key is empty logs why and exits; it stays down.
   There is no confirmation for mainnet: a mainnet key in `.env` is the go-ahead, and every
   accepted mainnet commitment is permanent.
 - **What it does:** exactly what the page does, with no end time: sends on a fixed

@@ -21,7 +21,8 @@ through the subscription gateway (SGW), in order to:
   mainnet (`https://gateway.mainnet.unicity.network`), each with its own API key.
 - User sets: **period** (run length; 0 = until stopped), **frequency** (interval
   between sends, seconds, fractional allowed), and a **min–max range**; each send
-  submits a random count of commitments drawn from that range.
+  submits a random count of commitments drawn from that range. The minimum may be 0, so
+  some sends carry nothing, at random (the maximum must be at least 1).
 - Every commitment uses a fresh random secp256k1 key pair, a random source state
   hash and a random transaction hash, and is correctly signed, so the aggregator
   accepts it.

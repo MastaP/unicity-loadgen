@@ -164,11 +164,12 @@ function readForm() {
   if (!Number.isFinite(intervalSec) || intervalSec < 0.05) {
     errors.push('Send at most every 0.05 s.');
   }
-  if (!Number.isInteger(countMin) || countMin < 1) {
-    errors.push('Commitments per send must start at 1 or more.');
+  // A lower count of 0 lets some sends carry nothing, at random.
+  if (!Number.isInteger(countMin) || countMin < 0) {
+    errors.push('Commitments per send must start at 0 or more.');
   }
-  if (!Number.isInteger(countMax) || countMax < countMin) {
-    errors.push('The upper count must be a whole number no smaller than the lower one.');
+  if (!Number.isInteger(countMax) || countMax < countMin || countMax < 1) {
+    errors.push('The upper count must be a whole number, at least 1 and no smaller than the lower one.');
   }
   if (Number.isInteger(countMax) && countMax > 10_000) {
     errors.push('At most 10,000 commitments per send.');

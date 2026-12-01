@@ -36,6 +36,12 @@ test('explicit settings are used as given', () => {
   });
 });
 
+test('a lower count of 0 is allowed, so some sends carry nothing', () => {
+  const { config } = parseConfig({ API_KEY: KEY, COUNT_MAX: '3', COUNT_MIN: '0', NETWORK: 'testnet' }, 'logs');
+  assert.equal(config.countMin, 0);
+  assert.equal(config.countMax, 3);
+});
+
 test('a missing or blank key means not running, and names the .env variable', () => {
   for (const API_KEY of [undefined, '', '   ']) {
     const result = parseConfig({ API_KEY, NETWORK: 'mainnet' }, 'logs');
@@ -58,9 +64,10 @@ test('invalid settings are refused with the page limits', () => {
   const cases = [
     [{ INTERVAL_SEC: '0.01' }, /INTERVAL_SEC/],
     [{ INTERVAL_SEC: 'fast' }, /INTERVAL_SEC/],
-    [{ COUNT_MIN: '0' }, /COUNT_MIN/],
+    [{ COUNT_MIN: '-1' }, /COUNT_MIN/],
     [{ COUNT_MIN: '1.5' }, /COUNT_MIN/],
     [{ COUNT_MAX: '2', COUNT_MIN: '3' }, /COUNT_MAX/],
+    [{ COUNT_MAX: '0', COUNT_MIN: '0' }, /COUNT_MAX/],
     [{ COUNT_MAX: '10001' }, /COUNT_MAX/],
     [{ LOG_RETENTION_DAYS: '0' }, /LOG_RETENTION_DAYS/],
     [{ LOG_RETENTION_DAYS: '7.5' }, /LOG_RETENTION_DAYS/],

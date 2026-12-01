@@ -72,6 +72,12 @@ test('form validation blocks a bad range and a missing key', async () => {
   assert.match(await page.textContent('#formError'), /upper count/);
   await page.fill('#countMax', '9');
   assert.equal(await page.textContent('#formError'), '');
+  await page.fill('#countMin', '0');
+  await page.fill('#countMax', '0');
+  assert.match(await page.textContent('#formError'), /at least 1/, 'a range of only 0 would send nothing');
+  await page.fill('#countMax', '2');
+  assert.equal(await page.textContent('#formError'), '', 'a lower count of 0 is allowed');
+  assert.match(await page.textContent('#offered'), /0–2 every/);
   await page.fill('#apiKey', '');
   await page.click('#startBtn');
   assert.match(await page.textContent('#formError'), /API key/);

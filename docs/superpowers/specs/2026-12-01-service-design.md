@@ -93,7 +93,9 @@ Inside the container (and for the plain Node command):
 `API_KEY` for `testnet`, `MAINNET_INTERVAL_SEC` → `INTERVAL_SEC` for `mainnet`, and so
 on); `LOG_RETENTION_DAYS` is shared. A committed `.env.example` lists every variable;
 `.env` is gitignored. Validation uses the page's limits: interval ≥ 0.05 s, counts whole
-numbers, 1 ≤ min ≤ max ≤ 10,000.
+numbers, 0 ≤ min ≤ max ≤ 10,000 and max ≥ 1. A pick of 0 skips that send: nothing is
+submitted, no send line is written, and send numbers count only sends that carried
+something.
 
 ### Exit codes and restarts
 
